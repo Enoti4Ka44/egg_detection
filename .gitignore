@@ -37,8 +37,7 @@ wandb/
 mlruns/
 
 # Игнорировать остальные веса, но оставить best.pt в корне
-*.pt
-!/best.pt
+
 *.pth
 *.onnx
 *.engine
