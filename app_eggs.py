@@ -1,7 +1,7 @@
 import base64
 from io import BytesIO
 from pathlib import Path
-
+from fastapi.staticfiles import StaticFiles
 import uvicorn
 from fastapi import Body, FastAPI, HTTPException, Query
 from fastapi.responses import FileResponse
@@ -24,7 +24,7 @@ model = YOLO(str(WEIGHTS))
 app = FastAPI(title="Детектирование яиц и пустых ячеек")
 
 
-@app.get("/")
+@app.get("/api/health")
 def home():
     return {
         "message": "Сервер детектирования яиц работает",
@@ -32,7 +32,7 @@ def home():
         "classes": model.names,
     }
 
-
+@app.post("/api/detect")
 @app.post("/detect")
 def detect(
     photo: bytes = Body(media_type="application/octet-stream"),
@@ -92,6 +92,14 @@ def detect(
         "image_base64": base64.b64encode(output.getvalue()).decode("ascii"),
     }
 
+FRONTEND_DIR = ROOT / "egg_frontend" / "dist"
 
+if FRONTEND_DIR.exists():
+    app.mount(
+        "/",
+        StaticFiles(directory=FRONTEND_DIR, html=True),
+        name="frontend",
+    )
+    
 if __name__ == "__main__":
     uvicorn.run(app, host="127.0.0.1", port=8000)
