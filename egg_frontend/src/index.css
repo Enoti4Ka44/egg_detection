@@ -1,0 +1,39 @@
+/* src/index.css */
+@import "tailwindcss";
+
+:root {
+  font-family: "Montserrat", ui-sans-serif, system-ui, sans-serif;
+  color: #202a23;
+  background: #f6f7f3;
+  font-synthesis: none;
+  text-rendering: optimizeLegibility;
+  -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
+  font-optical-sizing: auto;
+}
+
+* {
+  box-sizing: border-box;
+}
+
+body {
+  min-width: 320px;
+  min-height: 100vh;
+  margin: 0;
+}
+
+button,
+input {
+  font: inherit;
+}
+
+button:focus-visible,
+input:focus-visible + label {
+  outline: 3px solid rgb(48 119 82 / 28%);
+  outline-offset: 3px;
+}
+
+::selection {
+  color: #173d2b;
+  background: #cce9d5;
+}
