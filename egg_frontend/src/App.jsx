@@ -40,6 +40,7 @@ function CountCard({ label, count, tone, icon: Icon }) {
 
 function App() {
   const inputRef = useRef(null);
+  const photoRef = useRef(null);
   const [file, setFile] = useState(null);
   const [previewUrl, setPreviewUrl] = useState("");
   const [result, setResult] = useState(null);
@@ -47,6 +48,8 @@ function App() {
   const [isDragging, setIsDragging] = useState(false);
   const [isLoading, setIsLoading] = useState(false);
   const [error, setError] = useState("");
+  const [calibrationPoints, setCalibrationPoints] = useState([]);
+  const [referenceCm, setReferenceCm] = useState("");
 
   useEffect(() => {
     if (!file) {
@@ -62,6 +65,7 @@ function App() {
   function chooseFile(nextFile) {
     setError("");
     setResult(null);
+    setCalibrationPoints([]);
 
     if (!nextFile) return;
 
@@ -82,18 +86,37 @@ function App() {
     setFile(null);
     setResult(null);
     setError("");
+    setCalibrationPoints([]);
+    setReferenceCm("");
     if (inputRef.current) inputRef.current.value = "";
   }
 
   async function analyzeImage() {
     if (!file) return;
 
+    if (calibrationPoints.length !== 2 || !(Number(referenceCm) > 0)) {
+      setError("Отметь два деления линейки и введи расстояние между ними в сантиметрах.");
+      return;
+    }
+
+    const [first, second] = calibrationPoints;
+    const calibrationPixels = Math.hypot(second.x - first.x, second.y - first.y);
+    if (calibrationPixels < 2) {
+      setError("Точки слишком близко друг к другу. Выбери деления подальше.");
+      return;
+    }
+
     setIsLoading(true);
     setError("");
     setResult(null);
 
     try {
-      const response = await fetch(`/api/detect?confidence=${confidence}`, {
+      const params = new URLSearchParams({
+        confidence: String(confidence),
+        calibration_pixels: String(calibrationPixels),
+        calibration_cm: String(Number(referenceCm)),
+      });
+      const response = await fetch(`/api/detect?${params}`, {
         method: "POST",
         headers: { "Content-Type": "application/octet-stream" },
         body: file,
@@ -120,6 +143,21 @@ function App() {
     event.preventDefault();
     setIsDragging(false);
     chooseFile(event.dataTransfer.files?.[0]);
+  }
+
+  function markCalibrationPoint(event) {
+    const image = photoRef.current;
+    if (!image?.naturalWidth || !image?.naturalHeight) return;
+    const rect = image.getBoundingClientRect();
+    const x = (event.clientX - rect.left) / rect.width;
+    const y = (event.clientY - rect.top) / rect.height;
+    if (x < 0 || x > 1 || y < 0 || y > 1) return;
+    setCalibrationPoints((points) => [
+      ...(points.length === 2 ? [] : points),
+      { x: x * image.naturalWidth, y: y * image.naturalHeight, xRatio: x, yRatio: y },
+    ]);
+    setResult(null);
+    setError("");
   }
 
   const counts = result?.counts ?? {};
@@ -193,11 +231,24 @@ function App() {
             {file ? (
               <div className="overflow-hidden rounded-[20px] bg-[#f6f7f4]">
                 <div className="flex min-h-[300px] items-center justify-center p-3 sm:min-h-[330px]">
-                  <img
-                    src={previewUrl}
-                    alt="Выбранная упаковка яиц"
-                    className="max-h-[320px] w-full rounded-xl object-contain"
-                  />
+                  <div className="relative inline-block max-w-full">
+                    <img
+                      ref={photoRef}
+                      src={previewUrl}
+                      alt="Выбранная упаковка яиц; нажми на два деления линейки"
+                      onClick={markCalibrationPoint}
+                      className="block max-h-[320px] max-w-full cursor-crosshair rounded-xl"
+                    />
+                    {calibrationPoints.map((point, index) => (
+                      <span
+                        key={index}
+                        className="pointer-events-none absolute grid size-6 -translate-x-1/2 -translate-y-1/2 place-items-center rounded-full border-2 border-white bg-[#244f37] text-xs font-bold text-white shadow"
+                        style={{ left: `${point.xRatio * 100}%`, top: `${point.yRatio * 100}%` }}
+                      >
+                        {index + 1}
+                      </span>
+                    ))}
+                  </div>
                 </div>
 
                 <div className="flex items-center gap-3 bg-white px-4 py-3">
@@ -259,6 +310,28 @@ function App() {
                 </span>
               </button>
             )}
+
+            <div className="mt-5 rounded-2xl bg-[#f8f9f6] p-4">
+              <p className="text-xs font-medium text-[#59675d]">Масштаб для измерения яиц</p>
+              <p className="mt-1 text-xs leading-5 text-[#748078]">
+                Нажми на фото на два деления линейки, затем введи расстояние между ними.
+                Повторный клик после второй точки начнёт выбор заново.
+              </p>
+              <label className="mt-3 block text-xs text-[#59675d]" htmlFor="reference-cm">
+                Расстояние между делениями, см
+              </label>
+              <input
+                id="reference-cm"
+                type="number"
+                min="0.01"
+                step="any"
+                value={referenceCm}
+                onChange={(event) => { setReferenceCm(event.target.value); setResult(null); }}
+                className="mt-1 w-full rounded-xl border border-[#d9e1d9] bg-white px-3 py-2 text-sm"
+                placeholder="Например, 5"
+              />
+              <p className="mt-2 text-xs text-[#748078]">Отмечено точек: {calibrationPoints.length} из 2</p>
+            </div>
 
             <div className="mt-5 rounded-2xl bg-[#f8f9f6] p-4">
               <div className="mb-3 flex items-center justify-between gap-3">
@@ -385,6 +458,17 @@ function App() {
                       totalCount}{" "}
                     объектов
                   </span>
+                </div>
+                <div className="mt-4 rounded-2xl bg-[#fafbf9] p-4 text-xs leading-5">
+                  <p className="font-semibold text-[#3c4a40]">Размеры рамок яиц</p>
+                  <p className="mt-1 text-[#748078]">Оценка видимых габаритов по фото; не фактическая длина или объём яйца.</p>
+                  <p className="mt-1 text-[#748078]">Масштаб: {result.pixels_per_cm} пикс./см</p>
+                  {(result.detections || []).filter((item) => item.class === "egg").map((item, index) => (
+                    <p key={index} className="mt-2 text-[#3c4a40]">
+                      Яйцо {index + 1}: {item.size_cm?.width} × {item.size_cm?.height} см
+                      <span className="text-[#8b948d]"> ({item.size_px?.width} × {item.size_px?.height} пикс.)</span>
+                    </p>
+                  ))}
                 </div>
               </>
             ) : (
